@@ -24,6 +24,46 @@ flowchart LR
 
 ---
 
+## End-to-End Monitoring & Decision Flow
+
+```mermaid
+flowchart TD
+  Auth["1. Register / Login (/api/auth)"] --> Setup["2. Setup Preferences, Consent, Push Token & OTP-Verified Contacts"]
+  Setup --> GPS["3. Foreground & Background GPS Updates (/api/location/update + timezoneOffsetMinutes)"]
+
+  GPS -->|"Emits location:updated & live-share:location"| Share["Live Share Viewers (/share/:token - Leaflet + Esri)"]
+  GPS -->|"After 50+ pts & 7+ days (2+ distinct days)"| Learn["4. DBSCAN Learning & Adaptive 30-Day EMA (excludes alert & trip windows)"]
+  Learn --> Profile["Home Profile: Regular Places (<=250m), Routine Routes & Time Baselines"]
+
+  Profile --> TravelCheck{"Distance from Home Clusters?"}
+  GPS --> TravelCheck
+  TravelCheck -->|"> 25 km (Travel Prompt)"| TravelMode["Travel Mode: Roaming or Local Pattern (12+ pts / 4+ hrs -> Temp Clusters)"]
+  TravelCheck -->|"<= 5 km Return"| ReturnHome["Auto Return-Home Cleanup (Archive Completed Trip Window)"]
+  ReturnHome --> Profile
+
+  Profile --> Assess["5. Safety Assessment (/api/ml/safety-assessment)"]
+  TravelMode --> Assess
+  Area["Area Risk (OSM Safe Hubs -0.15 + Crowd Reports 30d TTL)"] --> Assess
+  Session["Active Safe Session (/api/safe-sessions)"] --> Assess
+
+  Assess -->|"Area + Behavioral + Unexpected Stillness (>=15m in 30m)"| Decision{"Context-Aware Decision Engine"}
+  Decision -->|"Applies Daytime 0.75x Suppression, Session & Travel Adjustments"| RiskSplit{"Contextual Risk Level?"}
+
+  RiskSplit -->|"low / moderate"| NoAlert["none / log_only (No Alert)"]
+  RiskSplit -->|"elevated / critical"| Gate{"Hysteresis & Cooldown Gate"}
+
+  Gate -->|"1st reading (<0.85) or within 300m safe / 30m escalated cooldown"| Hold["Hold / Suppress Duplicate Check-In"]
+  Gate -->|"2 readings in 3m, >=0.85 critical, or +0.25 risk spike"| Checkin["6. Auto Check-In (pending_checkin • 60s-120s)"]
+
+  Checkin -->|"User taps I'm Safe (+ custom duration)"| SafeCooldown["resolved_safe (300m / 45m+ Cooldown)"]
+  Checkin -->|"User taps Need Help or 60-120s timeout"| Escalate["Escalate & Notify Verified Contacts (Email, Webhook, Socket.IO)"]
+
+  ManualSOS["Manual SOS (5s Countdown -> /api/alerts/sos)"] --> Escalate
+  Escalate --> Share
+```
+
+---
+
 ## Core Features & Handling Cases
 
 ### 1. Clustered Locations, Routine Paths & Adaptive Learning
