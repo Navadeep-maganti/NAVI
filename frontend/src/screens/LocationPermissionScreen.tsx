@@ -1,16 +1,38 @@
 import React, { useState } from "react";
-import { ActivityIndicator, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import * as Location from "expo-location";
 import { NativeStackNavigationProp } from "@react-navigation/native-stack";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { AppIcon, IconName } from "../components/AppIcon";
+import { ActionButton, OnboardingProgress } from "../components/ui/Primitives";
 import { apiClient } from "../config/api";
-import { colors } from "../theme/colors";
 import { OnboardingStackParamList } from "../navigation/types";
+import { colors, layout, typography } from "../theme/colors";
 
 type Props = {
   navigation: NativeStackNavigationProp<OnboardingStackParamList, "LocationPermission">;
 };
 
+const REASONS: Array<{ icon: IconName; title: string; desc: string }> = [
+  {
+    icon: "shield",
+    title: "Learns regular places privately",
+    desc: "Builds your routine perimeter so familiar commutes never trigger false alerts.",
+  },
+  {
+    icon: "map",
+    title: "Background area-risk checks",
+    desc: "Detects high-risk zones or unexpected stillness even when your phone is pocketed.",
+  },
+  {
+    icon: "lock",
+    title: "Strict consent control",
+    desc: "Live GPS is shared only during active emergencies or links you start. Erase anytime.",
+  },
+];
+
 export const LocationPermissionScreen: React.FC<Props> = ({ navigation }) => {
+  const insets = useSafeAreaInsets();
   const [requesting, setRequesting] = useState(false);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
 
@@ -31,88 +53,140 @@ export const LocationPermissionScreen: React.FC<Props> = ({ navigation }) => {
 
       if (bg.status !== "granted") {
         setStatusMessage(
-          "Foreground location enabled. Note: Background ('Always Allow') requires an Expo Dev Build and permission in Settings."
+          "Foreground location enabled. Background ('Always Allow') can be enabled in device Settings."
         );
       } else {
         navigation.navigate("NotificationPermission");
       }
     } catch {
-      setStatusMessage("Location permission request could not complete on this device/simulator.");
+      setStatusMessage("Location permission request could not complete on this device.");
     } finally {
       setRequesting(false);
     }
   };
 
   return (
-    <View style={styles.container}>
-      <Text style={styles.step}>Step 2 of 3</Text>
-      <Text style={styles.title}>Location Access & Privacy</Text>
-      <Text style={styles.subtitle}>
-        Why NAVI asks for foreground &amp; background location:
-      </Text>
+    <ScrollView
+      style={styles.container}
+      contentContainerStyle={[
+        styles.content,
+        { paddingTop: insets.top + 20, paddingBottom: Math.max(insets.bottom + 24, 32) },
+      ]}
+    >
+      <View>
+        <OnboardingProgress step={2} />
 
-      <View style={styles.card}>
-        <Text style={styles.bullet}>• Learns your regular safe places &amp; routine routes privately.</Text>
-        <Text style={styles.bullet}>• Checks nearby area-safety risk even when your phone is in your pocket.</Text>
-        <Text style={styles.bullet}>• Shares live GPS updates with trusted contacts only during emergencies or active shares.</Text>
-        <Text style={styles.bullet}>• You can withdraw consent or erase all history anytime in Privacy settings.</Text>
+        <View style={styles.heroIcon}>
+          <AppIcon name="location" color={colors.primary} size={28} />
+        </View>
+
+        <Text style={typography.display}>Location Access</Text>
+        <Text style={styles.subtitle}>
+          Required for real-time route awareness and area safety scoring.
+        </Text>
+
+        <View style={styles.reasonsCard}>
+          {REASONS.map((r, idx) => (
+            <View key={r.title} style={[styles.reasonRow, idx > 0 && styles.rowDivider]}>
+              <View style={styles.reasonIcon}>
+                <AppIcon name={r.icon} color={colors.beacon} size={17} />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.reasonTitle}>{r.title}</Text>
+                <Text style={styles.reasonDesc}>{r.desc}</Text>
+              </View>
+            </View>
+          ))}
+        </View>
+
+        {statusMessage && (
+          <View style={styles.infoBox}>
+            <Text style={styles.infoText}>{statusMessage}</Text>
+          </View>
+        )}
       </View>
 
-      {statusMessage && (
-        <View style={styles.infoBox}>
-          <Text style={styles.infoText}>{statusMessage}</Text>
-        </View>
-      )}
-
-      <TouchableOpacity style={styles.primaryBtn} onPress={handleEnableLocation} disabled={requesting}>
-        {requesting ? (
-          <ActivityIndicator color={colors.bg} />
-        ) : (
-          <Text style={styles.primaryBtnText}>Allow Location Access</Text>
-        )}
-      </TouchableOpacity>
-
-      <TouchableOpacity
-        style={styles.skipBtn}
-        onPress={() => navigation.navigate("NotificationPermission")}
-      >
-        <Text style={styles.skipText}>Continue to Notifications</Text>
-      </TouchableOpacity>
-    </View>
+      <View style={styles.footer}>
+        <ActionButton
+          title="Allow Location Access"
+          variant="primary"
+          loading={requesting}
+          onPress={handleEnableLocation}
+        />
+        <TouchableOpacity
+          activeOpacity={0.75}
+          style={styles.skipBtn}
+          onPress={() => navigation.navigate("NotificationPermission")}
+        >
+          <Text style={styles.skipText}>Continue to Notifications</Text>
+        </TouchableOpacity>
+      </View>
+    </ScrollView>
   );
 };
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: colors.bg, padding: 24, justifyContent: "center" },
-  step: { color: colors.primary, fontSize: 13, fontWeight: "700", marginBottom: 6 },
-  title: { fontSize: 26, fontWeight: "800", color: colors.text },
-  subtitle: { fontSize: 14, color: colors.muted, marginTop: 6, marginBottom: 20 },
-  card: {
-    backgroundColor: colors.card,
-    borderColor: colors.border,
-    borderWidth: 1,
-    borderRadius: 14,
-    padding: 18,
-    gap: 12,
-    marginBottom: 20,
+  container: { flex: 1, backgroundColor: colors.bg },
+  content: {
+    flexGrow: 1,
+    paddingHorizontal: layout.screenPadding + 2,
+    justifyContent: "space-between",
   },
-  bullet: { color: colors.text, fontSize: 14, lineHeight: 20 },
-  infoBox: {
-    backgroundColor: "#172554",
-    borderColor: colors.primary,
+  heroIcon: {
+    width: 56,
+    height: 56,
+    borderRadius: 18,
+    backgroundColor: colors.primarySoft,
     borderWidth: 1,
-    padding: 12,
-    borderRadius: 10,
+    borderColor: "rgba(230,222,200,0.28)",
+    alignItems: "center",
+    justifyContent: "center",
+    marginTop: 8,
     marginBottom: 16,
   },
-  infoText: { color: "#BAE6FD", fontSize: 13, lineHeight: 18 },
-  primaryBtn: {
-    backgroundColor: colors.primary,
-    paddingVertical: 15,
-    borderRadius: 12,
-    alignItems: "center",
+  subtitle: {
+    color: colors.textSecondary,
+    fontSize: 14,
+    lineHeight: 20,
+    marginTop: 6,
+    marginBottom: 22,
   },
-  primaryBtnText: { color: colors.bg, fontSize: 16, fontWeight: "700" },
-  skipBtn: { marginTop: 16, alignItems: "center", paddingVertical: 10 },
-  skipText: { color: colors.muted, fontSize: 14, fontWeight: "600" },
+  reasonsCard: {
+    backgroundColor: colors.surface,
+    borderColor: colors.border,
+    borderWidth: 1,
+    borderRadius: layout.radius,
+    paddingHorizontal: 16,
+  },
+  reasonRow: {
+    flexDirection: "row",
+    gap: 13,
+    paddingVertical: 15,
+    alignItems: "flex-start",
+  },
+  rowDivider: { borderTopWidth: 1, borderTopColor: colors.border },
+  reasonIcon: {
+    width: 34,
+    height: 34,
+    borderRadius: 10,
+    backgroundColor: colors.inset,
+    borderWidth: 1,
+    borderColor: colors.border,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  reasonTitle: { color: colors.text, fontSize: 14, fontWeight: "700" },
+  reasonDesc: { color: colors.textSecondary, fontSize: 12, lineHeight: 18, marginTop: 3 },
+  infoBox: {
+    backgroundColor: colors.infoSoft,
+    borderColor: colors.infoBorder,
+    borderWidth: 1,
+    padding: 13,
+    borderRadius: layout.radiusMedium,
+    marginTop: 14,
+  },
+  infoText: { color: colors.info, fontSize: 13, lineHeight: 18 },
+  footer: { marginTop: 24, gap: 6 },
+  skipBtn: { alignItems: "center", paddingVertical: 12 },
+  skipText: { color: colors.textSecondary, fontSize: 14, fontWeight: "600" },
 });

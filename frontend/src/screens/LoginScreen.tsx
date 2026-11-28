@@ -1,24 +1,27 @@
 import React, { useState } from "react";
 import {
-  ActivityIndicator,
   KeyboardAvoidingView,
   Platform,
+  ScrollView,
   StyleSheet,
   Text,
-  TextInput,
   TouchableOpacity,
   View,
 } from "react-native";
 import { NativeStackNavigationProp } from "@react-navigation/native-stack";
-import { useAuthStore } from "../store/authStore";
-import { colors } from "../theme/colors";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { AppIcon } from "../components/AppIcon";
+import { ActionButton, InputField } from "../components/ui/Primitives";
 import { AuthStackParamList } from "../navigation/types";
+import { useAuthStore } from "../store/authStore";
+import { colors, layout, typography } from "../theme/colors";
 
 type Props = {
   navigation: NativeStackNavigationProp<AuthStackParamList, "Login">;
 };
 
 export const LoginScreen: React.FC<Props> = ({ navigation }) => {
+  const insets = useSafeAreaInsets();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const { login, isLoading, error, clearError } = useAuthStore();
@@ -33,100 +36,130 @@ export const LoginScreen: React.FC<Props> = ({ navigation }) => {
       style={styles.container}
       behavior={Platform.OS === "ios" ? "padding" : undefined}
     >
-      <Text style={styles.eyebrow}>NAVI • PERSONAL SAFETY</Text>
-      <Text style={styles.title}>Welcome back.</Text>
-      <Text style={styles.subtitle}>Sign in to keep your safety tools close at hand.</Text>
-
-      {error && (
-        <View style={styles.errorBox}>
-          <Text style={styles.errorText}>{error}</Text>
-        </View>
-      )}
-
-      <Text style={styles.label}>Email</Text>
-      <TextInput
-        style={styles.input}
-        placeholder="you@example.com"
-        placeholderTextColor={colors.muted}
-        autoCapitalize="none"
-        keyboardType="email-address"
-        value={email}
-        onChangeText={(v) => {
-          clearError();
-          setEmail(v);
-        }}
-      />
-
-      <Text style={styles.label}>Password</Text>
-      <TextInput
-        style={styles.input}
-        placeholder="••••••••"
-        placeholderTextColor={colors.muted}
-        secureTextEntry
-        value={password}
-        onChangeText={(v) => {
-          clearError();
-          setPassword(v);
-        }}
-      />
-
-      <TouchableOpacity
-        style={[styles.btn, isLoading && styles.btnDisabled]}
-        onPress={handleLogin}
-        disabled={isLoading}
+      <ScrollView
+        contentContainerStyle={[
+          styles.content,
+          { paddingTop: insets.top + 16, paddingBottom: Math.max(insets.bottom + 24, 32) },
+        ]}
+        keyboardShouldPersistTaps="handled"
       >
-        {isLoading ? (
-          <ActivityIndicator color={colors.bg} />
-        ) : (
-          <Text style={styles.btnText}>Sign In</Text>
-        )}
-      </TouchableOpacity>
+        <TouchableOpacity
+          activeOpacity={0.75}
+          style={styles.backBtn}
+          onPress={() => navigation.goBack()}
+          accessibilityLabel="Go back"
+        >
+          <AppIcon name="back" color={colors.text} size={18} />
+        </TouchableOpacity>
 
-      <TouchableOpacity onPress={() => navigation.navigate("Register")} style={styles.linkWrap}>
-        <Text style={styles.linkText}>New to NAVI? Create an account</Text>
-      </TouchableOpacity>
+        <View style={styles.headerBlock}>
+          <Text style={typography.eyebrow}>NAVI • SIGN IN</Text>
+          <Text style={styles.title}>Welcome back.</Text>
+          <Text style={styles.subtitle}>
+            Sign in to resume live monitoring and trusted circle protection.
+          </Text>
+        </View>
+
+        {error && (
+          <View style={styles.errorBox}>
+            <Text style={styles.errorText}>{error}</Text>
+          </View>
+        )}
+
+        <View style={styles.form}>
+          <InputField
+            label="Email"
+            placeholder="you@example.com"
+            autoCapitalize="none"
+            keyboardType="email-address"
+            value={email}
+            onChangeText={(v) => {
+              clearError();
+              setEmail(v);
+            }}
+          />
+
+          <InputField
+            label="Password"
+            placeholder="••••••••"
+            secureTextEntry
+            value={password}
+            onChangeText={(v) => {
+              clearError();
+              setPassword(v);
+            }}
+          />
+
+          <ActionButton
+            title="Sign In"
+            variant="primary"
+            loading={isLoading}
+            onPress={handleLogin}
+            style={{ marginTop: 8 }}
+          />
+        </View>
+
+        <TouchableOpacity
+          activeOpacity={0.75}
+          onPress={() => navigation.navigate("Register")}
+          style={styles.linkWrap}
+        >
+          <Text style={styles.linkMuted}>
+            New to NAVI? <Text style={styles.linkHighlight}>Create an account</Text>
+          </Text>
+        </TouchableOpacity>
+      </ScrollView>
     </KeyboardAvoidingView>
   );
 };
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: colors.bg,
-    padding: 24,
+  container: { flex: 1, backgroundColor: colors.bg },
+  content: {
+    flexGrow: 1,
+    paddingHorizontal: layout.screenPadding + 4,
+    justifyContent: "space-between",
+  },
+  backBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.border,
+    alignItems: "center",
     justifyContent: "center",
   },
-  eyebrow: { fontSize: 10, letterSpacing: 1.5, color: colors.primary, fontWeight: "800", marginBottom: 10 },
-  title: { fontSize: 30, fontWeight: "800", color: colors.text, letterSpacing: -0.5 },
-  subtitle: { fontSize: 14, color: colors.muted, marginTop: 7, marginBottom: 30, lineHeight: 20 },
-  errorBox: {
-    backgroundColor: "#3B151A",
-    borderColor: colors.danger,
-    borderWidth: 1,
-    padding: 12,
-    borderRadius: 14,
-    marginBottom: 16,
-  },
-  errorText: { color: "#FCA5A5", fontSize: 13 },
-  label: { color: colors.subtle, fontSize: 11, marginBottom: 7, fontWeight: "800", letterSpacing: .7 },
-  input: {
-    backgroundColor: colors.card,
-    borderColor: colors.border,
-    borderWidth: 1,
-    borderRadius: 14, padding: 15,
-    color: colors.text,
-    fontSize: 15,
-    marginBottom: 18,
-  },
-  btn: {
-    backgroundColor: colors.primary,
-    paddingVertical: 15,
-    borderRadius: 15,
-    alignItems: "center",
+  headerBlock: { marginTop: 28 },
+  title: {
+    ...typography.display,
+    fontSize: 32,
     marginTop: 8,
   },
-  btnDisabled: { opacity: 0.6 },
-  btnText: { color: colors.bg, fontSize: 16, fontWeight: "700" },
-  linkWrap: { marginTop: 20, alignItems: "center" },
-  linkText: { color: colors.primary, fontSize: 14, fontWeight: "600" },
+  subtitle: {
+    color: colors.textSecondary,
+    fontSize: 14,
+    lineHeight: 21,
+    marginTop: 8,
+  },
+  errorBox: {
+    backgroundColor: colors.dangerSoft,
+    borderColor: colors.dangerBorder,
+    borderWidth: 1,
+    borderRadius: layout.radiusMedium,
+    padding: 13,
+    marginTop: 20,
+  },
+  errorText: { color: colors.danger, fontSize: 13, fontWeight: "600" },
+  form: {
+    gap: 16,
+    marginTop: 28,
+    marginBottom: "auto",
+  },
+  linkWrap: {
+    paddingVertical: 14,
+    alignItems: "center",
+  },
+  linkMuted: { color: colors.textSecondary, fontSize: 14 },
+  linkHighlight: { color: colors.primary, fontWeight: "700" },
 });

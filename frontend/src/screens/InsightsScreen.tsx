@@ -6,11 +6,17 @@ import {
   ScrollView,
   StyleSheet,
   Text,
-  TouchableOpacity,
   View,
 } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import {
+  ActionButton,
+  ScreenHeader,
+  SectionHeader,
+  StatusPill,
+} from "../components/ui/Primitives";
 import { apiClient } from "../config/api";
-import { colors } from "../theme/colors";
+import { colors, layout, typography } from "../theme/colors";
 
 interface RegularPlace {
   clusterId: number;
@@ -62,7 +68,8 @@ interface SafetyAlertItem {
 
 const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
-export const InsightsScreen: React.FC = () => {
+export const InsightsScreen: React.FC<{ embedded?: boolean }> = ({ embedded = false }) => {
+  const insets = useSafeAreaInsets();
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [adapting, setAdapting] = useState(false);
@@ -131,143 +138,263 @@ export const InsightsScreen: React.FC = () => {
 
   const hourly = profile?.activityPatterns?.hourlyActivity || {};
   const maxHourCount = Math.max(1, ...Object.values(hourly).map(Number));
+  const ptsProgress = sufficiency
+    ? Math.min(1, sufficiency.observedPoints / Math.max(1, sufficiency.minimumPoints))
+    : 0;
+  const daysProgress = sufficiency
+    ? Math.min(1, sufficiency.observedSpanDays / Math.max(1, sufficiency.minimumSpanDays))
+    : 0;
+  const peakWeekdays = profile?.activityPatterns?.peakWeekdays || [];
 
   return (
     <ScrollView
       style={styles.container}
-      contentContainerStyle={styles.content}
+      contentContainerStyle={[
+        styles.content,
+        { paddingTop: embedded ? 18 : insets.top + 14 },
+      ]}
+      showsVerticalScrollIndicator={false}
       refreshControl={
-        <RefreshControl refreshing={refreshing} onRefresh={() => loadInsights(true)} tintColor={colors.primary} />
+        <RefreshControl
+          refreshing={refreshing}
+          onRefresh={() => loadInsights(true)}
+          tintColor={colors.primary}
+        />
       }
     >
-      <Text style={styles.heading}>Activity &amp; Behavioral Insights</Text>
-      <Text style={styles.sub}>Personalized patterns learned from your movement history</Text>
+      {!embedded && (
+        <ScreenHeader
+          eyebrow="NAVI • TELEMETRY"
+          title="Behavioral Insights"
+          subtitle="Personalized movement baselines learned over time"
+        />
+      )}
 
-      {/* 1. Behavioral Learning Status */}
-      <View style={styles.card}>
+      {/* 1. Behavioral Model Status */}
+      <View style={styles.panel}>
         <View style={styles.rowBetween}>
-          <Text style={styles.cardLabel}>BEHAVIORAL LEARNING STATUS</Text>
-          <View style={[styles.badge, { backgroundColor: profileReady ? colors.success : colors.warning }]}>
-            <Text style={styles.badgeText}>{profileReady ? "READY" : "LEARNING"}</Text>
+          <View>
+            <Text style={typography.eyebrow}>ADAPTIVE MODEL</Text>
+            <Text style={styles.panelTitle}>
+              {profileReady ? "Baseline Calibrated" : "Collecting Routine Data"}
+            </Text>
           </View>
+          <StatusPill
+            label={profileReady ? "READY" : "LEARNING"}
+            tone={profileReady ? "beacon" : "warning"}
+            dot
+          />
         </View>
+
         {sufficiency && (
-          <Text style={styles.meta}>
-            Data: {sufficiency.observedPoints} / {sufficiency.minimumPoints} points •{" "}
-            {sufficiency.observedSpanDays} / {sufficiency.minimumSpanDays} days
-          </Text>
+          <View style={styles.progressGrid}>
+            <View style={styles.progressItem}>
+              <View style={styles.rowBetween}>
+                <Text style={styles.progressLabel}>Samples</Text>
+                <Text style={styles.progressValue}>
+                  {sufficiency.observedPoints} / {sufficiency.minimumPoints}
+                </Text>
+              </View>
+              <View style={styles.progressTrack}>
+                <View style={[styles.progressFill, { width: `${Math.round(ptsProgress * 100)}%` }]} />
+              </View>
+            </View>
+
+            <View style={styles.progressItem}>
+              <View style={styles.rowBetween}>
+                <Text style={styles.progressLabel}>Span</Text>
+                <Text style={styles.progressValue}>
+                  {sufficiency.observedSpanDays} / {sufficiency.minimumSpanDays}d
+                </Text>
+              </View>
+              <View style={styles.progressTrack}>
+                <View
+                  style={[
+                    styles.progressFill,
+                    { width: `${Math.round(daysProgress * 100)}%`, backgroundColor: colors.beacon },
+                  ]}
+                />
+              </View>
+            </View>
+          </View>
         )}
+
         {profile?.learnedAt && (
-          <Text style={styles.meta}>
-            Last updated: {new Date(profile.learnedAt).toLocaleString()} ({profile.profileVersion || "dbscan-v1"})
+          <Text style={styles.metaText}>
+            Updated {new Date(profile.learnedAt).toLocaleString()} • {profile.profileVersion || "dbscan-v1"}
           </Text>
         )}
-        <TouchableOpacity style={styles.adaptBtn} onPress={handleAdaptNow} disabled={adapting}>
-          {adapting ? (
-            <ActivityIndicator color={colors.bg} />
-          ) : (
-            <Text style={styles.adaptBtnText}>Run Adaptive Re-Clustering</Text>
-          )}
-        </TouchableOpacity>
+
+        <ActionButton
+          title="Run Adaptive Re-Clustering"
+          variant="primary"
+          loading={adapting}
+          onPress={handleAdaptNow}
+          style={{ marginTop: 14 }}
+        />
       </View>
 
-      {/* 2. Frequently Visited Places */}
-      <View style={styles.card}>
-        <Text style={styles.cardLabel}>FREQUENTLY VISITED PLACES</Text>
-        {!profile?.regularPlaces?.length ? (
-          <Text style={styles.meta}>No regular clusters learned yet (needs 7+ days of GPS history).</Text>
-        ) : (
-          profile.regularPlaces.slice(0, 6).map((p) => (
-            <View key={p.clusterId} style={styles.listItem}>
-              <Text style={styles.itemTitle}>
-                Place #{p.clusterId} ({p.visitCount} visits{p.distinctDays ? `, ${p.distinctDays}d` : ""})
-              </Text>
-              <Text style={styles.meta}>
-                {p.latitude.toFixed(5)}, {p.longitude.toFixed(5)} • r95={p.boundary?.radius95Metres ?? "?"}m
-                {p.peakHours?.length ? ` • Peak hrs: ${p.peakHours.join(", ")}h` : ""}
-              </Text>
-            </View>
-          ))
-        )}
-      </View>
-
-      {/* 3. Common Travel Patterns */}
-      <View style={styles.card}>
-        <Text style={styles.cardLabel}>COMMON TRAVEL PATTERNS</Text>
-        {profile?.movementBaseline && (
-          <Text style={styles.meta}>
-            Baseline speed: avg {((profile.movementBaseline.meanSpeedMps ?? 0) * 3.6).toFixed(1)} km/h • 95th{" "}
-            {((profile.movementBaseline.speed95Mps ?? 0) * 3.6).toFixed(1)} km/h
-          </Text>
-        )}
-        {!profile?.routineRoutes?.length ? (
-          <Text style={styles.meta}>No recurring cluster-to-cluster routes detected yet.</Text>
-        ) : (
-          profile.routineRoutes.slice(0, 6).map((r, i) => (
-            <View key={`${r.fromClusterId}-${r.toClusterId}-${i}`} style={styles.listItem}>
-              <Text style={styles.itemTitle}>
-                Place #{r.fromClusterId} → Place #{r.toClusterId} ({r.transitionCount}x)
-              </Text>
-            </View>
-          ))
-        )}
-      </View>
-
-      {/* 4. Activity Timeline */}
-      <View style={styles.card}>
-        <Text style={styles.cardLabel}>ACTIVITY TIMELINE (HOURLY)</Text>
+      {/* 2. 24h Rhythm Chart */}
+      <SectionHeader label="HOURLY ACTIVITY RHYTHM" />
+      <View style={styles.panel}>
         {Object.keys(hourly).length === 0 ? (
-          <Text style={styles.meta}>Activity distribution will appear once your profile is ready.</Text>
+          <Text style={typography.caption}>
+            Hourly movement distribution appears once your baseline profile is calibrated.
+          </Text>
         ) : (
           <>
-            <View style={styles.barChart}>
-              {Array.from({ length: 24 }, (_, h) => {
-                const count = Number(hourly[String(h)] || 0);
-                const heightPct = Math.max(6, Math.round((count / maxHourCount) * 100));
+            <View style={styles.chartWell}>
+              <View style={styles.barChart}>
+                {Array.from({ length: 24 }, (_, h) => {
+                  const count = Number(hourly[String(h)] || 0);
+                  const heightPct = Math.max(8, Math.round((count / maxHourCount) * 100));
+                  const isPeak = profile?.activityPatterns?.peakHours?.includes(h);
+                  return (
+                    <View key={h} style={styles.barCol}>
+                      <View
+                        style={[
+                          styles.bar,
+                          {
+                            height: `${heightPct}%`,
+                            backgroundColor: isPeak ? colors.beacon : colors.primary,
+                            opacity: count > 0 ? (isPeak ? 1 : 0.72) : 0.14,
+                          },
+                        ]}
+                      />
+                    </View>
+                  );
+                })}
+              </View>
+              <View style={styles.axisRow}>
+                {["00h", "06h", "12h", "18h", "23h"].map((tick) => (
+                  <Text key={tick} style={styles.axisText}>
+                    {tick}
+                  </Text>
+                ))}
+              </View>
+            </View>
+
+            <View style={styles.weekdayRow}>
+              {WEEKDAYS.map((day, idx) => {
+                const active = peakWeekdays.includes(idx);
                 return (
-                  <View key={h} style={styles.barCol}>
-                    <View style={[styles.bar, { height: `${heightPct}%`, opacity: count > 0 ? 1 : 0.2 }]} />
+                  <View key={day} style={[styles.dayChip, active && styles.dayChipActive]}>
+                    <Text style={[styles.dayText, active && styles.dayTextActive]}>{day}</Text>
                   </View>
                 );
               })}
             </View>
-            <View style={styles.axisRow}>
-              <Text style={styles.axisText}>0h</Text>
-              <Text style={styles.axisText}>6h</Text>
-              <Text style={styles.axisText}>12h</Text>
-              <Text style={styles.axisText}>18h</Text>
-              <Text style={styles.axisText}>23h</Text>
-            </View>
-            {profile?.activityPatterns?.peakWeekdays?.length ? (
-              <Text style={styles.meta}>
-                Most active days:{" "}
-                {profile.activityPatterns.peakWeekdays.map((d) => WEEKDAYS[d] || d).join(", ")}
-              </Text>
-            ) : null}
           </>
         )}
       </View>
 
-      {/* 5. Unusual Activity Summaries */}
-      <View style={styles.card}>
-        <Text style={styles.cardLabel}>UNUSUAL ACTIVITY SUMMARIES</Text>
-        {profile?.noiseSummary && (
-          <Text style={styles.meta}>
-            Unfamiliar / non-routine samples: {profile.noiseSummary.count} ({profile.noiseSummary.percentage}%)
+      {/* 3. Familiar Places */}
+      <SectionHeader
+        label="FAMILIAR CLUSTERS"
+        right={
+          profile?.regularPlaces?.length ? (
+            <Text style={styles.rightCount}>{profile.regularPlaces.length} places</Text>
+          ) : null
+        }
+      />
+      <View style={styles.listCard}>
+        {!profile?.regularPlaces?.length ? (
+          <Text style={typography.caption}>
+            No regular clusters learned yet (requires 7+ days of GPS history).
           </Text>
+        ) : (
+          profile.regularPlaces.slice(0, 6).map((p, idx) => (
+            <View
+              key={p.clusterId}
+              style={[styles.clusterRow, idx > 0 && styles.rowDivider]}
+            >
+              <View style={styles.clusterBadge}>
+                <Text style={styles.clusterBadgeText}>P{p.clusterId}</Text>
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.itemTitle}>
+                  Zone #{p.clusterId} • {p.visitCount} visits
+                  {p.distinctDays ? ` (${p.distinctDays}d)` : ""}
+                </Text>
+                <Text style={styles.metaText}>
+                  {p.latitude.toFixed(4)}, {p.longitude.toFixed(4)} • Radius{" "}
+                  {p.boundary?.radius95Metres ?? "?"}m
+                  {p.peakHours?.length ? ` • Peak ${p.peakHours.join(", ")}h` : ""}
+                </Text>
+              </View>
+            </View>
+          ))
+        )}
+      </View>
+
+      {/* 4. Routine Routes */}
+      <SectionHeader label="COMMON CORRIDORS" />
+      <View style={styles.listCard}>
+        {profile?.movementBaseline && (
+          <View style={styles.speedStrip}>
+            <Text style={styles.speedMetric}>
+              Avg {((profile.movementBaseline.meanSpeedMps ?? 0) * 3.6).toFixed(1)} km/h
+            </Text>
+            <Text style={styles.speedMetric}>
+              95th {((profile.movementBaseline.speed95Mps ?? 0) * 3.6).toFixed(1)} km/h
+            </Text>
+          </View>
+        )}
+        {!profile?.routineRoutes?.length ? (
+          <Text style={typography.caption}>
+            No recurring place-to-place corridors detected yet.
+          </Text>
+        ) : (
+          profile.routineRoutes.slice(0, 6).map((r, i) => (
+            <View
+              key={`${r.fromClusterId}-${r.toClusterId}-${i}`}
+              style={[styles.routeRow, i > 0 && styles.rowDivider]}
+            >
+              <View style={styles.routeEnd}>
+                <Text style={styles.routeCode}>P{r.fromClusterId}</Text>
+                <Text style={styles.routeArrow}>→</Text>
+                <Text style={styles.routeCode}>P{r.toClusterId}</Text>
+              </View>
+              <StatusPill label={`${r.transitionCount} TRIPS`} tone="neutral" />
+            </View>
+          ))
+        )}
+      </View>
+
+      {/* 5. Unusual Activity Summary */}
+      <SectionHeader label="ANOMALY & ALERT LOG" />
+      <View style={styles.listCard}>
+        {profile?.noiseSummary && (
+          <View style={styles.noiseBanner}>
+            <Text style={styles.noiseText}>
+              Non-routine samples: {profile.noiseSummary.count} ({profile.noiseSummary.percentage}%)
+            </Text>
+          </View>
         )}
         {alerts.length === 0 ? (
-          <Text style={styles.meta}>No safety check-ins or emergency alerts recorded.</Text>
+          <Text style={typography.caption}>No safety check-ins or emergency alerts recorded.</Text>
         ) : (
-          alerts.slice(0, 6).map((a) => (
-            <View key={a._id} style={styles.listItem}>
-              <Text style={styles.itemTitle}>
-                {a.type.replace("_", " ").toUpperCase()} • {a.status.replace("_", " ")}
-              </Text>
-              <Text style={styles.meta}>
-                Reason: {a.triggerReason}
-                {a.decisionSnapshot?.contextualRiskLevel ? ` • Risk: ${a.decisionSnapshot.contextualRiskLevel}` : ""} •{" "}
-                {new Date(a.createdAt).toLocaleString()}
+          alerts.slice(0, 6).map((a, idx) => (
+            <View key={a._id} style={[styles.alertRow, idx > 0 && styles.rowDivider]}>
+              <View style={styles.rowBetween}>
+                <Text style={styles.itemTitle}>{a.type.replace(/_/g, " ").toUpperCase()}</Text>
+                <StatusPill
+                  label={a.status.replace(/_/g, " ").toUpperCase()}
+                  tone={
+                    a.status === "escalated"
+                      ? "danger"
+                      : a.status === "pending_checkin"
+                      ? "warning"
+                      : "beacon"
+                  }
+                />
+              </View>
+              <Text style={styles.metaText}>
+                {a.triggerReason}
+                {a.decisionSnapshot?.contextualRiskLevel
+                  ? ` • ${a.decisionSnapshot.contextualRiskLevel} risk`
+                  : ""}{" "}
+                • {new Date(a.createdAt).toLocaleString()}
               </Text>
             </View>
           ))
@@ -279,40 +406,160 @@ export const InsightsScreen: React.FC = () => {
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.bg },
-  content: { padding: 20, paddingTop: 52, paddingBottom: 36, gap: 14 },
-  heading: { fontSize: 22, fontWeight: "800", color: colors.text },
-  sub: { color: colors.muted, fontSize: 13, marginBottom: 4 },
-  card: {
-    backgroundColor: colors.card,
+  content: { paddingHorizontal: layout.screenPadding, paddingBottom: 34, gap: 12 },
+
+  panel: {
+    backgroundColor: colors.surface,
     borderColor: colors.border,
     borderWidth: 1,
-    borderRadius: 14,
-    padding: 16,
+    borderRadius: layout.radius,
+    padding: 18,
   },
-  rowBetween: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 8 },
-  cardLabel: { color: colors.muted, fontSize: 11, fontWeight: "700", letterSpacing: 1, marginBottom: 8 },
-  badge: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999 },
-  badgeText: { color: "#0B1220", fontSize: 11, fontWeight: "800" },
-  meta: { color: colors.muted, fontSize: 12, lineHeight: 18, marginTop: 2 },
-  adaptBtn: {
-    marginTop: 12,
-    backgroundColor: colors.primary,
-    paddingVertical: 11,
-    borderRadius: 10,
+  rowBetween: {
+    flexDirection: "row",
+    justifyContent: "space-between",
     alignItems: "center",
+    gap: 8,
   },
-  adaptBtnText: { color: colors.bg, fontSize: 14, fontWeight: "700" },
-  listItem: { paddingVertical: 8, borderTopWidth: 1, borderTopColor: colors.border },
-  itemTitle: { color: colors.text, fontSize: 14, fontWeight: "700" },
+  panelTitle: {
+    color: colors.text,
+    fontSize: 18,
+    fontWeight: "800",
+    marginTop: 4,
+  },
+  progressGrid: {
+    flexDirection: "row",
+    gap: 12,
+    marginTop: 14,
+    marginBottom: 8,
+  },
+  progressItem: { flex: 1, gap: 6 },
+  progressLabel: { color: colors.textSecondary, fontSize: 11, fontWeight: "600" },
+  progressValue: { color: colors.text, fontSize: 11, fontWeight: "800" },
+  progressTrack: {
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: colors.inset,
+    overflow: "hidden",
+  },
+  progressFill: {
+    height: "100%",
+    borderRadius: 3,
+    backgroundColor: colors.primary,
+  },
+  metaText: {
+    color: colors.textSecondary,
+    fontSize: 12,
+    lineHeight: 17,
+    marginTop: 3,
+  },
+
+  chartWell: {
+    backgroundColor: colors.inset,
+    borderColor: colors.border,
+    borderWidth: 1,
+    borderRadius: layout.radiusMedium,
+    padding: 12,
+  },
   barChart: {
     flexDirection: "row",
     alignItems: "flex-end",
-    height: 70,
-    gap: 2,
-    marginTop: 8,
+    height: 82,
+    gap: 3,
   },
   barCol: { flex: 1, height: "100%", justifyContent: "flex-end" },
-  bar: { backgroundColor: colors.primary, borderRadius: 2, width: "100%" },
-  axisRow: { flexDirection: "row", justifyContent: "space-between", marginTop: 4, marginBottom: 6 },
-  axisText: { color: colors.muted, fontSize: 10 },
+  bar: { borderRadius: 2, width: "100%" },
+  axisRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    marginTop: 8,
+    paddingTop: 6,
+    borderTopWidth: 1,
+    borderTopColor: colors.border,
+  },
+  axisText: { color: colors.textTertiary, fontSize: 10, fontWeight: "700" },
+
+  weekdayRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    gap: 6,
+    marginTop: 12,
+  },
+  dayChip: {
+    flex: 1,
+    alignItems: "center",
+    paddingVertical: 7,
+    borderRadius: layout.radiusSmall,
+    backgroundColor: colors.inset,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  dayChipActive: {
+    backgroundColor: colors.primarySoft,
+    borderColor: "rgba(230,222,200,0.35)",
+  },
+  dayText: { color: colors.textTertiary, fontSize: 11, fontWeight: "700" },
+  dayTextActive: { color: colors.primary, fontWeight: "800" },
+
+  rightCount: { color: colors.textSecondary, fontSize: 11, fontWeight: "700" },
+  listCard: {
+    backgroundColor: colors.surface,
+    borderColor: colors.border,
+    borderWidth: 1,
+    borderRadius: layout.radius,
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+  },
+  rowDivider: {
+    borderTopWidth: 1,
+    borderTopColor: colors.border,
+  },
+  clusterRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    paddingVertical: 10,
+  },
+  clusterBadge: {
+    width: 36,
+    height: 36,
+    borderRadius: 12,
+    backgroundColor: colors.primarySoft,
+    borderWidth: 1,
+    borderColor: "rgba(230,222,200,0.22)",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  clusterBadgeText: { color: colors.primary, fontSize: 12, fontWeight: "800" },
+  itemTitle: { color: colors.text, fontSize: 14, fontWeight: "700" },
+
+  speedStrip: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    backgroundColor: colors.inset,
+    borderRadius: layout.radiusSmall,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    marginBottom: 8,
+  },
+  speedMetric: { color: colors.textSecondary, fontSize: 12, fontWeight: "700" },
+  routeRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    paddingVertical: 10,
+  },
+  routeEnd: { flexDirection: "row", alignItems: "center", gap: 8 },
+  routeCode: { color: colors.text, fontSize: 14, fontWeight: "800" },
+  routeArrow: { color: colors.primary, fontSize: 15, fontWeight: "800" },
+
+  noiseBanner: {
+    backgroundColor: colors.inset,
+    borderRadius: layout.radiusSmall,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    marginBottom: 8,
+  },
+  noiseText: { color: colors.textSecondary, fontSize: 12, fontWeight: "600" },
+  alertRow: { paddingVertical: 10 },
 });

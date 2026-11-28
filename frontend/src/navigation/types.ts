@@ -13,8 +13,7 @@ export type OnboardingStackParamList = {
 export type MainTabParamList = {
   Dashboard: undefined;
   LiveMap: undefined;
-  Sessions: undefined;
-  Insights: undefined;
+  Activity: { initialTab?: "sessions" | "insights" } | undefined;
   Alerts: undefined;
   Contacts: undefined;
 };

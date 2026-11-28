@@ -4,14 +4,21 @@ import {
   Alert,
   ScrollView,
   StyleSheet,
-  Switch,
   Text,
-  TextInput,
   TouchableOpacity,
   View,
 } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { AppIcon } from "../components/AppIcon";
+import {
+  ActionButton,
+  InputField,
+  ScreenHeader,
+  StatusPill,
+  ToggleSwitch,
+} from "../components/ui/Primitives";
 import { apiClient } from "../config/api";
-import { colors } from "../theme/colors";
+import { colors, layout, typography } from "../theme/colors";
 
 interface TrustedContact {
   _id: string;
@@ -24,7 +31,16 @@ interface TrustedContact {
   isVerified: boolean;
 }
 
+const getInitials = (name: string) =>
+  name
+    .trim()
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((p) => p[0]?.toUpperCase() || "")
+    .join("") || "?";
+
 export const TrustedContactsScreen: React.FC = () => {
+  const insets = useSafeAreaInsets();
   const [contacts, setContacts] = useState<TrustedContact[]>([]);
   const [loading, setLoading] = useState(true);
   const [showForm, setShowForm] = useState(false);
@@ -117,7 +133,7 @@ export const TrustedContactsScreen: React.FC = () => {
   };
 
   const handleDelete = (contact: TrustedContact) => {
-    Alert.alert("Remove Contact?", `Remove ${contact.name} from trusted contacts?`, [
+    Alert.alert("Remove Contact?", `Remove ${contact.name} from your trusted circle?`, [
       { text: "Cancel", style: "cancel" },
       {
         text: "Remove",
@@ -136,9 +152,7 @@ export const TrustedContactsScreen: React.FC = () => {
       setVerifyingId(contact._id);
       setOtpCode("");
       setVerifyNotice(
-        data.devCode
-          ? `Dev code for ${contact.name}: ${data.devCode}`
-          : data.message
+        data.devCode ? `Dev code for ${contact.name}: ${data.devCode}` : data.message
       );
     } catch {
       Alert.alert("Error", "Could not start contact verification.");
@@ -162,140 +176,182 @@ export const TrustedContactsScreen: React.FC = () => {
   };
 
   return (
-    <ScrollView style={styles.container} contentContainerStyle={styles.content}>
-      <View style={styles.headerRow}>
-        <View>
-          <Text style={styles.heading}>Trusted Contacts</Text>
-          <Text style={styles.sub}>Manage who gets alerted and who can view live location</Text>
-        </View>
-        <TouchableOpacity
-          style={styles.addPill}
-          onPress={() => (showForm ? resetForm() : setShowForm(true))}
-        >
-          <Text style={styles.addPillText}>{showForm ? "Close" : "+ Add"}</Text>
-        </TouchableOpacity>
-      </View>
+    <ScrollView
+      style={styles.container}
+      contentContainerStyle={[
+        styles.content,
+        { paddingTop: insets.top + 14 },
+      ]}
+      showsVerticalScrollIndicator={false}
+    >
+      <ScreenHeader
+        eyebrow="NAVI • TRUSTED CIRCLE"
+        title="Your Circle"
+        subtitle="People alerted during SOS and allowed to view live tracking"
+        right={
+          <TouchableOpacity
+            activeOpacity={0.85}
+            style={[styles.addBtn, showForm && styles.addBtnOpen]}
+            onPress={() => (showForm ? resetForm() : setShowForm(true))}
+          >
+            {!showForm && <AppIcon name="plus" color={colors.primaryText} size={14} />}
+            <Text style={[styles.addBtnText, showForm && styles.addBtnTextOpen]}>
+              {showForm ? "Cancel" : "Add"}
+            </Text>
+          </TouchableOpacity>
+        }
+      />
 
       {verifyNotice && (
-        <View style={styles.noticeBox}>
+        <View style={styles.noticePill}>
+          <AppIcon name="shield" color={colors.info} size={16} />
           <Text style={styles.noticeText}>{verifyNotice}</Text>
         </View>
       )}
 
       {showForm && (
-        <View style={styles.card}>
-          <Text style={styles.sectionTitle}>
-            {editingId ? "Edit Trusted Contact" : "New Trusted Contact"}
+        <View style={styles.formPanel}>
+          <Text style={typography.eyebrow}>
+            {editingId ? "EDIT TRUSTED CONTACT" : "NEW TRUSTED CONTACT"}
           </Text>
-          <TextInput
-            style={styles.input}
-            placeholder="Full Name *"
-            placeholderTextColor={colors.muted}
+
+          <InputField
+            label="Full Name *"
+            placeholder="e.g. Ananya Rao"
             value={name}
             onChangeText={setName}
+            containerStyle={{ marginTop: 12 }}
           />
-          <TextInput
-            style={styles.input}
-            placeholder="Phone Number *"
-            placeholderTextColor={colors.muted}
+          <InputField
+            label="Phone Number *"
+            placeholder="+91 98765 43210"
             keyboardType="phone-pad"
             value={phone}
             onChangeText={setPhone}
           />
-          <TextInput
-            style={styles.input}
-            placeholder="Email (for emergency alerts & verification)"
-            placeholderTextColor={colors.muted}
+          <InputField
+            label="Email"
+            placeholder="For live emergency map links"
             keyboardType="email-address"
             autoCapitalize="none"
             value={email}
             onChangeText={setEmail}
           />
-          <TextInput
-            style={styles.input}
-            placeholder="Relationship (e.g. Parent, Partner)"
-            placeholderTextColor={colors.muted}
+          <InputField
+            label="Relationship"
+            placeholder="e.g. Parent, Partner, Roommate"
             value={relationship}
             onChangeText={setRelationship}
           />
-          <TouchableOpacity style={styles.saveBtn} onPress={handleSaveContact} disabled={saving}>
-            {saving ? (
-              <ActivityIndicator color={colors.bg} />
-            ) : (
-              <Text style={styles.saveBtnText}>
-                {editingId ? "Update Contact" : "Save Contact"}
-              </Text>
-            )}
-          </TouchableOpacity>
+
+          <ActionButton
+            title={editingId ? "Update Contact" : "Add to Circle"}
+            variant="primary"
+            loading={saving}
+            onPress={handleSaveContact}
+            style={{ marginTop: 4 }}
+          />
         </View>
       )}
 
       {loading ? (
         <ActivityIndicator color={colors.primary} style={{ marginTop: 32 }} />
       ) : contacts.length === 0 ? (
-        <View style={styles.card}>
-          <Text style={styles.meta}>No trusted contacts added yet. Tap + Add above.</Text>
+        <View style={styles.emptyPanel}>
+          <View style={styles.emptyIcon}>
+            <AppIcon name="contacts" color={colors.primary} size={22} />
+          </View>
+          <Text style={styles.emptyTitle}>No contacts in your circle yet</Text>
+          <Text style={styles.emptySub}>
+            Add at least one trusted contact so NAVI can notify them during SOS emergencies.
+          </Text>
         </View>
       ) : (
         contacts.map((c) => (
-          <View key={c._id} style={styles.card}>
-            <View style={styles.cardTop}>
+          <View key={c._id} style={styles.contactCard}>
+            <View style={styles.cardHeader}>
+              <View style={[styles.avatar, c.isVerified && styles.avatarVerified]}>
+                <Text style={[styles.avatarText, c.isVerified && styles.avatarTextVerified]}>
+                  {getInitials(c.name)}
+                </Text>
+              </View>
+
               <View style={{ flex: 1 }}>
-                <Text style={styles.contactName}>
-                  {c.name} {c.relationship ? `(${c.relationship})` : ""}
+                <View style={styles.nameRow}>
+                  <Text style={styles.contactName} numberOfLines={1}>
+                    {c.name}
+                  </Text>
+                  {c.relationship ? (
+                    <Text style={styles.relTag}>{c.relationship}</Text>
+                  ) : null}
+                </View>
+                <Text style={styles.contactMeta} numberOfLines={1}>
+                  {c.phone}
+                  {c.email ? ` • ${c.email}` : ""}
                 </Text>
-                <Text style={styles.meta}>{c.phone}{c.email ? ` • ${c.email}` : ""}</Text>
               </View>
-              <View style={[styles.badge, { backgroundColor: c.isVerified ? colors.success : colors.border }]}>
-                <Text style={[styles.badgeText, { color: c.isVerified ? "#0B1220" : colors.text }]}>
-                  {c.isVerified ? "VERIFIED" : "UNVERIFIED"}
-                </Text>
-              </View>
-            </View>
 
-            <View style={styles.switchRow}>
-              <Text style={styles.switchLabel}>Emergency Notifications</Text>
-              <Switch
-                value={c.notifyOnEmergency}
-                onValueChange={(val) => handleToggleField(c, "notifyOnEmergency", val)}
+              <StatusPill
+                label={c.isVerified ? "VERIFIED" : "PENDING"}
+                tone={c.isVerified ? "beacon" : "neutral"}
+                dot={c.isVerified}
               />
             </View>
 
-            <View style={styles.switchRow}>
-              <Text style={styles.switchLabel}>Allow Live Location Sharing</Text>
-              <Switch
-                value={c.canViewLiveLocation !== false}
-                onValueChange={(val) => handleToggleField(c, "canViewLiveLocation", val)}
-              />
+            <View style={styles.permissionsWrap}>
+              <View style={styles.switchRow}>
+                <Text style={styles.switchLabel}>Emergency Alerts</Text>
+                <ToggleSwitch
+                  value={c.notifyOnEmergency}
+                  onValueChange={(val) => handleToggleField(c, "notifyOnEmergency", val)}
+                />
+              </View>
+              <View style={styles.hairline} />
+              <View style={styles.switchRow}>
+                <Text style={styles.switchLabel}>Live Location Access</Text>
+                <ToggleSwitch
+                  value={c.canViewLiveLocation !== false}
+                  onValueChange={(val) => handleToggleField(c, "canViewLiveLocation", val)}
+                />
+              </View>
             </View>
 
             {verifyingId === c._id && (
               <View style={styles.otpRow}>
-                <TextInput
-                  style={styles.otpInput}
+                <InputField
                   placeholder="6-digit code"
-                  placeholderTextColor={colors.muted}
                   keyboardType="number-pad"
                   value={otpCode}
                   onChangeText={setOtpCode}
+                  containerStyle={{ flex: 1 }}
                 />
-                <TouchableOpacity style={styles.otpBtn} onPress={() => handleSubmitOtp(c._id)}>
-                  <Text style={styles.otpBtnText}>Confirm</Text>
-                </TouchableOpacity>
+                <ActionButton
+                  title="Verify"
+                  variant="beacon"
+                  onPress={() => handleSubmitOtp(c._id)}
+                  style={{ paddingHorizontal: 16 }}
+                />
               </View>
             )}
 
-            <View style={styles.actionsRow}>
-              <TouchableOpacity onPress={() => handleOpenEdit(c)}>
-                <Text style={styles.verifyLink}>Edit</Text>
+            <View style={styles.footerActions}>
+              <TouchableOpacity activeOpacity={0.7} onPress={() => handleOpenEdit(c)}>
+                <Text style={styles.actionText}>Edit</Text>
               </TouchableOpacity>
               {!c.isVerified && (
-                <TouchableOpacity onPress={() => handleRequestVerify(c)} style={{ marginLeft: 16 }}>
-                  <Text style={styles.verifyLink}>Verify Contact</Text>
+                <TouchableOpacity
+                  activeOpacity={0.7}
+                  onPress={() => handleRequestVerify(c)}
+                >
+                  <Text style={styles.actionVerify}>Send Verification</Text>
                 </TouchableOpacity>
               )}
-              <TouchableOpacity style={{ marginLeft: "auto" }} onPress={() => handleDelete(c)}>
-                <Text style={styles.removeLink}>Remove</Text>
+              <TouchableOpacity
+                activeOpacity={0.7}
+                style={{ marginLeft: "auto" }}
+                onPress={() => handleDelete(c)}
+              >
+                <Text style={styles.actionRemove}>Remove</Text>
               </TouchableOpacity>
             </View>
           </View>
@@ -307,61 +363,151 @@ export const TrustedContactsScreen: React.FC = () => {
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.bg },
-  content: { padding: 20, paddingTop: 52, paddingBottom: 36 },
-  headerRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 16 },
-  heading: { fontSize: 22, fontWeight: "800", color: colors.text },
-  sub: { color: colors.muted, fontSize: 12, marginTop: 2 },
-  addPill: { backgroundColor: colors.primary, borderRadius: 999, paddingHorizontal: 14, paddingVertical: 8 },
-  addPillText: { color: colors.bg, fontWeight: "800", fontSize: 13 },
-  noticeBox: {
-    backgroundColor: "#172554",
-    borderColor: colors.primary,
-    borderWidth: 1,
-    borderRadius: 10,
-    padding: 12,
-    marginBottom: 14,
+  content: { paddingHorizontal: layout.screenPadding, paddingBottom: 34, gap: 14 },
+
+  addBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+    backgroundColor: colors.primary,
+    borderRadius: layout.radiusPill,
+    paddingHorizontal: 14,
+    paddingVertical: 9,
   },
-  noticeText: { color: "#BAE6FD", fontSize: 13 },
-  card: {
-    backgroundColor: colors.card,
+  addBtnOpen: {
+    backgroundColor: colors.surfaceRaised,
+    borderWidth: 1,
+    borderColor: colors.borderStrong,
+  },
+  addBtnText: {
+    color: colors.primaryText,
+    fontSize: 13,
+    fontWeight: "800",
+  },
+  addBtnTextOpen: {
+    color: colors.text,
+  },
+
+  noticePill: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    backgroundColor: colors.infoSoft,
+    borderColor: colors.infoBorder,
+    borderWidth: 1,
+    borderRadius: layout.radiusMedium,
+    padding: 13,
+  },
+  noticeText: { color: colors.info, fontSize: 12, fontWeight: "700", flex: 1 },
+
+  formPanel: {
+    backgroundColor: colors.surface,
+    borderColor: colors.borderStrong,
+    borderWidth: 1,
+    borderRadius: layout.radius,
+    padding: 18,
+    gap: 12,
+  },
+
+  emptyPanel: {
+    backgroundColor: colors.surface,
     borderColor: colors.border,
     borderWidth: 1,
-    borderRadius: 14,
-    padding: 16,
+    borderRadius: layout.radius,
+    padding: 28,
+    alignItems: "center",
+  },
+  emptyIcon: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    backgroundColor: colors.inset,
+    borderWidth: 1,
+    borderColor: colors.border,
+    alignItems: "center",
+    justifyContent: "center",
     marginBottom: 12,
   },
-  sectionTitle: { color: colors.text, fontSize: 16, fontWeight: "700", marginBottom: 12 },
-  input: {
-    backgroundColor: colors.bg,
+  emptyTitle: { color: colors.text, fontSize: 16, fontWeight: "800" },
+  emptySub: {
+    color: colors.textSecondary,
+    fontSize: 13,
+    textAlign: "center",
+    lineHeight: 19,
+    marginTop: 6,
+  },
+
+  contactCard: {
+    backgroundColor: colors.surface,
     borderColor: colors.border,
     borderWidth: 1,
-    borderRadius: 10,
-    padding: 12,
-    color: colors.text,
-    marginBottom: 10,
+    borderRadius: layout.radius,
+    padding: 16,
+    gap: 14,
   },
-  saveBtn: { backgroundColor: colors.primary, paddingVertical: 13, borderRadius: 10, alignItems: "center" },
-  saveBtnText: { color: colors.bg, fontSize: 15, fontWeight: "700" },
-  cardTop: { flexDirection: "row", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 10 },
-  contactName: { color: colors.text, fontSize: 16, fontWeight: "700" },
-  meta: { color: colors.muted, fontSize: 12, marginTop: 3 },
-  badge: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999 },
-  badgeText: { fontSize: 10, fontWeight: "800" },
-  switchRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", paddingVertical: 4 },
-  switchLabel: { color: colors.text, fontSize: 13 },
-  otpRow: { flexDirection: "row", gap: 8, marginTop: 10 },
-  otpInput: {
-    flex: 1,
-    backgroundColor: colors.bg,
+  cardHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+  },
+  avatar: {
+    width: 42,
+    height: 42,
+    borderRadius: 21,
+    backgroundColor: colors.inset,
+    borderWidth: 1,
+    borderColor: colors.borderStrong,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  avatarVerified: {
+    backgroundColor: colors.beaconSoft,
+    borderColor: colors.beaconBorder,
+  },
+  avatarText: { color: colors.text, fontSize: 14, fontWeight: "800" },
+  avatarTextVerified: { color: colors.beacon },
+  nameRow: { flexDirection: "row", alignItems: "center", gap: 6 },
+  contactName: { color: colors.text, fontSize: 16, fontWeight: "800", flexShrink: 1 },
+  relTag: {
+    color: colors.textSecondary,
+    fontSize: 11,
+    fontWeight: "600",
+    backgroundColor: colors.inset,
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: 6,
+  },
+  contactMeta: { color: colors.textSecondary, fontSize: 12, marginTop: 2 },
+
+  permissionsWrap: {
+    backgroundColor: colors.inset,
     borderColor: colors.border,
     borderWidth: 1,
-    borderRadius: 8,
-    padding: 10,
-    color: colors.text,
+    borderRadius: layout.radiusMedium,
+    paddingHorizontal: 14,
   },
-  otpBtn: { backgroundColor: colors.success, borderRadius: 8, paddingHorizontal: 14, justifyContent: "center" },
-  otpBtnText: { color: "#0B1220", fontWeight: "700", fontSize: 13 },
-  actionsRow: { flexDirection: "row", marginTop: 12, paddingTop: 10, borderTopWidth: 1, borderTopColor: colors.border },
-  verifyLink: { color: colors.primary, fontSize: 13, fontWeight: "700" },
-  removeLink: { color: colors.danger, fontSize: 13, fontWeight: "700" },
+  switchRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    paddingVertical: 10,
+  },
+  switchLabel: { color: colors.text, fontSize: 13, fontWeight: "600" },
+  hairline: { height: 1, backgroundColor: colors.border },
+
+  otpRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+  },
+
+  footerActions: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 18,
+    paddingTop: 2,
+  },
+  actionText: { color: colors.primary, fontSize: 13, fontWeight: "700" },
+  actionVerify: { color: colors.beacon, fontSize: 13, fontWeight: "700" },
+  actionRemove: { color: colors.danger, fontSize: 13, fontWeight: "700" },
 });

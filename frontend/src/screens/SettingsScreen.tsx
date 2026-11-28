@@ -5,25 +5,50 @@ import {
   Linking,
   ScrollView,
   StyleSheet,
-  Switch,
   Text,
-  TextInput,
   TouchableOpacity,
   View,
 } from "react-native";
 import * as Location from "expo-location";
+import { AppIcon } from "../components/AppIcon";
+import {
+  ActionButton,
+  InputField,
+  SectionHeader,
+  SegmentedControl,
+  StatusPill,
+  ToggleSwitch,
+} from "../components/ui/Primitives";
 import { apiClient } from "../config/api";
 import { useAuthStore } from "../store/authStore";
 import { MonitoringPreset, useSafetyStore } from "../store/safetyStore";
-import { colors } from "../theme/colors";
+import { colors, layout, typography } from "../theme/colors";
 
 const SENSITIVITY_OPTIONS = [
-  { label: "Low (0.4)", value: 0.4 },
-  { label: "Balanced (0.7)", value: 0.7 },
-  { label: "High (1.0)", value: 1.0 },
+  { label: "Low", value: 0.4 },
+  { label: "Balanced", value: 0.7 },
+  { label: "High", value: 1.0 },
 ];
 
-const RETENTION_OPTIONS = [7, 30, 90];
+const PRESET_OPTIONS: Array<{ label: string; value: MonitoringPreset }> = [
+  { label: "5s High", value: "high" },
+  { label: "15s Bal", value: "balanced" },
+  { label: "60s Saver", value: "saver" },
+];
+
+const RETENTION_OPTIONS = [
+  { label: "7 Days", value: 7 },
+  { label: "30 Days", value: 30 },
+  { label: "90 Days", value: 90 },
+];
+
+const getInitials = (name?: string) =>
+  (name || "U")
+    .trim()
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((p) => p[0]?.toUpperCase() || "")
+    .join("");
 
 export const SettingsScreen: React.FC = () => {
   const { user, logout } = useAuthStore();
@@ -169,222 +194,222 @@ export const SettingsScreen: React.FC = () => {
     );
   }
 
-  return (
-    <ScrollView style={styles.container} contentContainerStyle={styles.content}>
-      <Text style={styles.heading}>Settings &amp; Privacy</Text>
-      <Text style={styles.sub}>Control permissions, sensitivity, data retention, and account security</Text>
+  const normalizedSensitivity =
+    SENSITIVITY_OPTIONS.find((o) => Math.abs(o.value - sensitivity) < 0.05)?.value ?? 0.7;
 
-      {/* 1. Location Permissions */}
-      <View style={styles.card}>
-        <Text style={styles.cardLabel}>LOCATION PERMISSIONS</Text>
-        <Text style={styles.meta}>
-          Foreground: {fgPerm.toUpperCase()} • Background: {bgPerm.toUpperCase()}
-        </Text>
-        <View style={styles.switchRow}>
-          <Text style={styles.switchLabel}>Allow NAVI location tracking</Text>
-          <Switch value={trackingConsent} onValueChange={handleToggleConsent} />
+  return (
+    <ScrollView
+      style={styles.container}
+      contentContainerStyle={styles.content}
+      showsVerticalScrollIndicator={false}
+    >
+      {/* Profile Identity Strip */}
+      <View style={styles.identityCard}>
+        <View style={styles.avatar}>
+          <Text style={styles.avatarText}>{getInitials(user?.name)}</Text>
         </View>
-        <TouchableOpacity style={styles.outlineBtn} onPress={() => Linking.openSettings()}>
-          <Text style={styles.outlineBtnText}>Open Device Permission Settings</Text>
+        <View style={{ flex: 1 }}>
+          <Text style={styles.profileName}>{user?.name || "NAVI Member"}</Text>
+          <Text style={styles.profileEmail}>{user?.email || ""}</Text>
+        </View>
+        <StatusPill label="ACTIVE" tone="beacon" dot />
+      </View>
+
+      {/* 1. Permissions & Consent */}
+      <SectionHeader label="PERMISSIONS & TRACKING" />
+      <View style={styles.group}>
+        <View style={styles.groupRow}>
+          <Text style={styles.rowLabel}>Foreground GPS</Text>
+          <StatusPill
+            label={fgPerm.toUpperCase()}
+            tone={fgPerm === "granted" ? "beacon" : "warning"}
+          />
+        </View>
+        <View style={styles.hairline} />
+        <View style={styles.groupRow}>
+          <Text style={styles.rowLabel}>Background GPS</Text>
+          <StatusPill
+            label={bgPerm.toUpperCase()}
+            tone={bgPerm === "granted" ? "beacon" : "warning"}
+          />
+        </View>
+        <View style={styles.hairline} />
+        <View style={styles.groupRow}>
+          <Text style={styles.rowLabel}>Allow NAVI location tracking</Text>
+          <ToggleSwitch value={trackingConsent} onValueChange={handleToggleConsent} />
+        </View>
+        <View style={styles.hairline} />
+        <TouchableOpacity
+          activeOpacity={0.75}
+          style={styles.groupRow}
+          onPress={() => Linking.openSettings()}
+        >
+          <Text style={[styles.rowLabel, { color: colors.primary }]}>
+            Open Device Permission Settings
+          </Text>
+          <AppIcon name="arrow" color={colors.primary} size={15} />
         </TouchableOpacity>
       </View>
 
-      {/* 2. Monitoring Preferences & 3. Alert Sensitivity */}
-      <View style={styles.card}>
-        <Text style={styles.cardLabel}>MONITORING PREFERENCES &amp; SENSITIVITY</Text>
+      {/* 2. Monitoring & Alert Calibration */}
+      <SectionHeader label="CALIBRATION & SENSITIVITY" />
+      <View style={styles.groupPadded}>
+        <Text style={styles.fieldLabel}>GPS Polling Interval</Text>
+        <SegmentedControl<MonitoringPreset>
+          options={PRESET_OPTIONS}
+          value={monitoringPreset}
+          onChange={setMonitoringPreset}
+        />
 
-        <Text style={styles.fieldLabel}>GPS Interval Preset</Text>
-        <View style={styles.chipRow}>
-          {(["high", "balanced", "saver"] as MonitoringPreset[]).map((preset) => (
-            <TouchableOpacity
-              key={preset}
-              style={[styles.chip, monitoringPreset === preset && styles.chipActive]}
-              onPress={() => setMonitoringPreset(preset)}
-            >
-              <Text style={[styles.chipText, monitoringPreset === preset && styles.chipTextActive]}>
-                {preset === "high" ? "5s High" : preset === "balanced" ? "15s Balanced" : "60s Saver"}
-              </Text>
-            </TouchableOpacity>
-          ))}
-        </View>
+        <Text style={styles.fieldLabel}>Deviation Sensitivity</Text>
+        <SegmentedControl<number>
+          options={SENSITIVITY_OPTIONS}
+          value={normalizedSensitivity}
+          onChange={setSensitivity}
+        />
 
-        <Text style={styles.fieldLabel}>Alert Sensitivity</Text>
-        <View style={styles.chipRow}>
-          {SENSITIVITY_OPTIONS.map((opt) => (
-            <TouchableOpacity
-              key={opt.value}
-              style={[styles.chip, Math.abs(sensitivity - opt.value) < 0.05 && styles.chipActive]}
-              onPress={() => setSensitivity(opt.value)}
-            >
-              <Text
-                style={[
-                  styles.chipText,
-                  Math.abs(sensitivity - opt.value) < 0.05 && styles.chipTextActive,
-                ]}
-              >
-                {opt.label}
-              </Text>
-            </TouchableOpacity>
-          ))}
-        </View>
-
-        <Text style={styles.fieldLabel}>Late-Night Threshold Hour (18–23)</Text>
-        <TextInput
-          style={styles.input}
+        <InputField
+          label="Late-Night Threshold Hour (18–23)"
           keyboardType="number-pad"
           value={lateNightHour}
           onChangeText={setLateNightHour}
+          containerStyle={{ marginTop: 14 }}
         />
 
-        <View style={styles.switchRow}>
-          <Text style={styles.switchLabel}>Alert on unfamiliar areas</Text>
-          <Switch value={unknownAreaAlerts} onValueChange={setUnknownAreaAlerts} />
+        <View style={[styles.groupRow, { paddingHorizontal: 0, marginTop: 8 }]}>
+          <Text style={styles.rowLabel}>Alert on unfamiliar areas</Text>
+          <ToggleSwitch value={unknownAreaAlerts} onValueChange={setUnknownAreaAlerts} />
+        </View>
+        <View style={styles.hairlineFlat} />
+        <View style={[styles.groupRow, { paddingHorizontal: 0 }]}>
+          <Text style={styles.rowLabel}>Auto-notify contacts on timeout</Text>
+          <ToggleSwitch value={autoAlertContacts} onValueChange={setAutoAlertContacts} />
         </View>
 
-        <View style={styles.switchRow}>
-          <Text style={styles.switchLabel}>Auto-notify contacts on timeout</Text>
-          <Switch value={autoAlertContacts} onValueChange={setAutoAlertContacts} />
-        </View>
-
-        <TouchableOpacity style={styles.primaryBtn} onPress={handleSavePreferences} disabled={saving}>
-          {saving ? (
-            <ActivityIndicator color={colors.bg} />
-          ) : (
-            <Text style={styles.primaryBtnText}>Save Monitoring Settings</Text>
-          )}
-        </TouchableOpacity>
+        <ActionButton
+          title="Save Monitoring Settings"
+          variant="primary"
+          loading={saving}
+          onPress={handleSavePreferences}
+          style={{ marginTop: 12 }}
+        />
       </View>
 
-      {/* 4. Data Management */}
-      <View style={styles.card}>
-        <Text style={styles.cardLabel}>DATA MANAGEMENT</Text>
-        <Text style={styles.fieldLabel}>Location History Retention</Text>
-        <View style={styles.chipRow}>
-          {RETENTION_OPTIONS.map((days) => (
-            <TouchableOpacity
-              key={days}
-              style={[styles.chip, retentionDays === days && styles.chipActive]}
-              onPress={() => handleSetRetention(days)}
-            >
-              <Text style={[styles.chipText, retentionDays === days && styles.chipTextActive]}>
-                {days} days
-              </Text>
-            </TouchableOpacity>
-          ))}
-        </View>
+      {/* 3. Data Retention & Purge */}
+      <SectionHeader label="DATA RETENTION & PRIVACY" />
+      <View style={styles.groupPadded}>
+        <Text style={[styles.fieldLabel, { marginTop: 0 }]}>Location History Window</Text>
+        <SegmentedControl<number>
+          options={RETENTION_OPTIONS}
+          value={retentionDays}
+          onChange={handleSetRetention}
+        />
 
-        <TouchableOpacity style={styles.dangerOutlineBtn} onPress={handlePurgeData}>
-          <Text style={styles.dangerOutlineText}>Erase All Location &amp; Profile Data</Text>
-        </TouchableOpacity>
+        <ActionButton
+          title="Erase All Location & Profile Data"
+          variant="ghost"
+          onPress={handlePurgeData}
+          style={styles.purgeBtn}
+        />
       </View>
 
-      {/* 5. Account & Security Settings */}
-      <View style={styles.card}>
-        <Text style={styles.cardLabel}>ACCOUNT &amp; SECURITY</Text>
-        <Text style={styles.meta}>
-          Signed in as {user?.name || "User"} ({user?.email || ""})
-        </Text>
-
-        <TextInput
-          style={[styles.input, { marginTop: 12 }]}
+      {/* 4. Security & Account */}
+      <SectionHeader label="ACCOUNT SECURITY" />
+      <View style={styles.groupPadded}>
+        <InputField
+          label="Change Password"
           placeholder="Current Password"
-          placeholderTextColor={colors.muted}
           secureTextEntry
           value={currentPassword}
           onChangeText={setCurrentPassword}
         />
-        <TextInput
-          style={styles.input}
+        <InputField
           placeholder="New Password (min 6 chars)"
-          placeholderTextColor={colors.muted}
           secureTextEntry
           value={newPassword}
           onChangeText={setNewPassword}
+          containerStyle={{ marginTop: 10 }}
         />
-
-        <TouchableOpacity
-          style={styles.outlineBtn}
+        <ActionButton
+          title="Update Password"
+          variant="secondary"
+          loading={changingPw}
           onPress={handleChangePassword}
-          disabled={changingPw}
-        >
-          {changingPw ? (
-            <ActivityIndicator color={colors.primary} />
-          ) : (
-            <Text style={styles.outlineBtnText}>Update Password</Text>
-          )}
-        </TouchableOpacity>
-
-        <TouchableOpacity style={styles.logoutBtn} onPress={logout}>
-          <Text style={styles.logoutText}>Sign Out</Text>
-        </TouchableOpacity>
+          style={{ marginTop: 12 }}
+        />
       </View>
+
+      <ActionButton
+        title="Sign Out"
+        variant="danger"
+        onPress={logout}
+        style={{ marginTop: 6 }}
+      />
     </ScrollView>
   );
 };
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.bg },
-  content: { padding: 20, paddingTop: 24, paddingBottom: 40, gap: 14 },
-  heading: { fontSize: 22, fontWeight: "800", color: colors.text },
-  sub: { color: colors.muted, fontSize: 13, marginBottom: 4 },
-  card: {
-    backgroundColor: colors.card,
+  content: { paddingHorizontal: layout.screenPadding, paddingTop: 12, paddingBottom: 42, gap: 10 },
+
+  identityCard: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    backgroundColor: colors.surface,
     borderColor: colors.border,
     borderWidth: 1,
-    borderRadius: 14,
+    borderRadius: layout.radius,
+    padding: 16,
+    marginBottom: 4,
+  },
+  avatar: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: colors.primarySoft,
+    borderWidth: 1,
+    borderColor: "rgba(230,222,200,0.28)",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  avatarText: { color: colors.primary, fontSize: 15, fontWeight: "800" },
+  profileName: { color: colors.text, fontSize: 16, fontWeight: "800" },
+  profileEmail: { color: colors.textSecondary, fontSize: 12, marginTop: 2 },
+
+  group: {
+    backgroundColor: colors.surface,
+    borderColor: colors.border,
+    borderWidth: 1,
+    borderRadius: layout.radius,
+    overflow: "hidden",
+  },
+  groupPadded: {
+    backgroundColor: colors.surface,
+    borderColor: colors.border,
+    borderWidth: 1,
+    borderRadius: layout.radius,
     padding: 16,
   },
-  cardLabel: { color: colors.muted, fontSize: 11, fontWeight: "700", letterSpacing: 1, marginBottom: 8 },
-  fieldLabel: { color: colors.muted, fontSize: 12, fontWeight: "600", marginTop: 10, marginBottom: 6 },
-  meta: { color: colors.muted, fontSize: 13, lineHeight: 19 },
-  switchRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", paddingVertical: 6 },
-  switchLabel: { color: colors.text, fontSize: 14, flex: 1, paddingRight: 10 },
-  chipRow: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-  chip: { borderWidth: 1, borderColor: colors.border, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 6 },
-  chipActive: { backgroundColor: colors.primary, borderColor: colors.primary },
-  chipText: { color: colors.muted, fontSize: 12, fontWeight: "600" },
-  chipTextActive: { color: colors.bg, fontWeight: "700" },
-  input: {
-    backgroundColor: colors.bg,
-    borderColor: colors.border,
-    borderWidth: 1,
-    borderRadius: 10,
-    padding: 12,
-    color: colors.text,
-    marginBottom: 10,
-  },
-  primaryBtn: {
-    marginTop: 10,
-    backgroundColor: colors.primary,
+  groupRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    paddingHorizontal: 16,
     paddingVertical: 13,
-    borderRadius: 10,
-    alignItems: "center",
+    gap: 10,
   },
-  primaryBtnText: { color: colors.bg, fontSize: 15, fontWeight: "700" },
-  outlineBtn: {
-    marginTop: 10,
-    borderWidth: 1,
-    borderColor: colors.primary,
-    paddingVertical: 11,
-    borderRadius: 10,
-    alignItems: "center",
-  },
-  outlineBtnText: { color: colors.primary, fontSize: 14, fontWeight: "700" },
-  dangerOutlineBtn: {
-    marginTop: 14,
-    borderWidth: 1,
-    borderColor: colors.danger,
-    paddingVertical: 11,
-    borderRadius: 10,
-    alignItems: "center",
-  },
-  dangerOutlineText: { color: colors.danger, fontSize: 14, fontWeight: "700" },
-  logoutBtn: {
+  rowLabel: { color: colors.text, fontSize: 14, fontWeight: "600", flex: 1 },
+  hairline: { height: 1, backgroundColor: colors.border, marginHorizontal: 16 },
+  hairlineFlat: { height: 1, backgroundColor: colors.border },
+  fieldLabel: {
+    ...typography.eyebrow,
     marginTop: 12,
-    backgroundColor: colors.danger,
-    paddingVertical: 12,
-    borderRadius: 10,
-    alignItems: "center",
+    marginBottom: 8,
   },
-  logoutText: { color: colors.text, fontSize: 15, fontWeight: "700" },
+  purgeBtn: {
+    marginTop: 14,
+    borderColor: colors.dangerBorder,
+  },
 });

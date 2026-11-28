@@ -32,6 +32,24 @@ export interface AreaZone {
   riskFactors: string[];
 }
 
+export interface BehaviorCluster {
+  clusterId: number;
+  latitude: number;
+  longitude: number;
+  visitCount: number;
+  distinctDays?: number;
+  peakHours?: number[];
+  boundary?: { radius95Metres?: number };
+  isTravelTemp?: boolean;
+}
+
+export interface RoutineRouteEdge {
+  fromClusterId: number;
+  toClusterId: number;
+  transitionCount: number;
+  isTravelTemp?: boolean;
+}
+
 export interface ActiveSafeSession {
   _id: string;
   activityType: string;
@@ -111,6 +129,9 @@ interface SafetyState {
   todaySummary: TodaySummary;
   historyLocations: HistoryPoint[];
   nearbyAreaZones: AreaZone[];
+  behaviorClusters: BehaviorCluster[];
+  routineRoutes: RoutineRouteEdge[];
+  behaviorProfileReady: boolean;
   activeSession: ActiveSafeSession | null;
   activeSessionType: string | null;
   liveShareSession: ActiveLiveShare | null;
@@ -129,6 +150,7 @@ interface SafetyState {
   refreshDashboard: (silent?: boolean) => Promise<void>;
   fetchHistory: (hours?: number) => Promise<void>;
   fetchNearbyZones: (latitude: number, longitude: number) => Promise<void>;
+  fetchBehaviorMapData: () => Promise<void>;
   startSafeSession: (payload: { activityType: string; label?: string; durationMinutes: number }) => Promise<boolean>;
   endSafeSession: (id: string) => Promise<void>;
   startLiveShare: (durationMinutes?: number) => Promise<string | null>;
@@ -148,6 +170,9 @@ export const useSafetyStore = create<SafetyState>((set, get) => ({
   todaySummary: { pointsCount: 0, distanceMetres: 0, maxSpeedMps: 0, lastUpdated: null },
   historyLocations: [],
   nearbyAreaZones: [],
+  behaviorClusters: [],
+  routineRoutes: [],
+  behaviorProfileReady: false,
   activeSession: null,
   activeSessionType: null,
   liveShareSession: null,
@@ -256,7 +281,7 @@ export const useSafetyStore = create<SafetyState>((set, get) => ({
     try {
       const startDate = new Date(Date.now() - hours * 60 * 60 * 1000).toISOString();
       const { data } = await apiClient.get("/api/location/history", {
-        params: { startDate, limit: 200 },
+        params: { startDate, limit: 350 },
       });
       set({ historyLocations: data.locations || [] });
     } catch {
@@ -272,6 +297,55 @@ export const useSafetyStore = create<SafetyState>((set, get) => ({
       set({ nearbyAreaZones: data.zones || [] });
     } catch {
       // Keep existing zones if request fails.
+    }
+  },
+
+  fetchBehaviorMapData: async () => {
+    try {
+      const [profRes, travelRes] = await Promise.allSettled([
+        apiClient.get("/api/ml/behavior-profile"),
+        apiClient.get("/api/ml/travel-mode"),
+      ]);
+
+      const clusters: BehaviorCluster[] = [];
+      const routes: RoutineRouteEdge[] = [];
+      let ready = false;
+
+      if (profRes.status === "fulfilled") {
+        const d = profRes.value.data;
+        ready = Boolean(d?.profileReady);
+        const places: BehaviorCluster[] = d?.profile?.regularPlaces || [];
+        const rts: RoutineRouteEdge[] = d?.profile?.routineRoutes || [];
+        places.forEach((p) => clusters.push({ ...p, isTravelTemp: false }));
+        rts.forEach((r) => routes.push({ ...r, isTravelTemp: false }));
+      }
+
+      if (travelRes.status === "fulfilled") {
+        const tm = travelRes.value.data?.travelMode;
+        if (tm?.active && tm?.mode === "local_pattern" && tm?.temporaryProfile) {
+          const tempPlaces: BehaviorCluster[] = tm.temporaryProfile.regularPlaces || [];
+          const tempRoutes: RoutineRouteEdge[] = tm.temporaryProfile.routineRoutes || [];
+          tempPlaces.forEach((p) =>
+            clusters.push({ ...p, clusterId: 1000 + p.clusterId, isTravelTemp: true })
+          );
+          tempRoutes.forEach((r) =>
+            routes.push({
+              ...r,
+              fromClusterId: 1000 + r.fromClusterId,
+              toClusterId: 1000 + r.toClusterId,
+              isTravelTemp: true,
+            })
+          );
+        }
+      }
+
+      set({
+        behaviorClusters: clusters,
+        routineRoutes: routes,
+        behaviorProfileReady: ready,
+      });
+    } catch {
+      // Keep existing behavior map layers on transient errors.
     }
   },
 

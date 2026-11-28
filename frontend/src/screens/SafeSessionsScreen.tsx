@@ -1,28 +1,37 @@
 import React, { useEffect, useState } from "react";
+import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { AppIcon, IconName } from "../components/AppIcon";
 import {
-  ActivityIndicator,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  TouchableOpacity,
-  View,
-} from "react-native";
+  ActionButton,
+  InputField,
+  PulseDot,
+  ScreenHeader,
+  SectionHeader,
+  SegmentedControl,
+  StatusPill,
+} from "../components/ui/Primitives";
 import { useSafetyStore } from "../store/safetyStore";
-import { colors } from "../theme/colors";
+import { colors, layout, typography } from "../theme/colors";
 
-const ACTIVITIES = [
-  "commute",
-  "jogging",
-  "cycling",
-  "night_shift",
-  "traveling",
-  "social_event",
+const ACTIVITIES: Array<{ key: string; label: string; icon: IconName }> = [
+  { key: "commute", label: "Commute", icon: "location" },
+  { key: "jogging", label: "Jogging", icon: "activity" },
+  { key: "cycling", label: "Cycling", icon: "map" },
+  { key: "night_shift", label: "Night Shift", icon: "clock" },
+  { key: "traveling", label: "Traveling", icon: "shield" },
+  { key: "social_event", label: "Social", icon: "contacts" },
 ];
 
-const DURATIONS = [30, 60, 120, 240];
+const DURATIONS = [
+  { label: "30m", value: 30 },
+  { label: "1h", value: 60 },
+  { label: "2h", value: 120 },
+  { label: "4h", value: 240 },
+];
 
-export const SafeSessionsScreen: React.FC = () => {
+export const SafeSessionsScreen: React.FC<{ embedded?: boolean }> = ({ embedded = false }) => {
+  const insets = useSafeAreaInsets();
   const {
     activeSession,
     historyLocations,
@@ -55,120 +64,170 @@ export const SafeSessionsScreen: React.FC = () => {
   };
 
   return (
-    <ScrollView style={styles.container} contentContainerStyle={styles.content}>
-      <Text style={styles.heading}>Safe Sessions</Text>
-      <Text style={styles.sub}>
-        Declare an activity so expected speed, hours, or routes don&apos;t trigger false alerts.
-      </Text>
+    <ScrollView
+      style={styles.container}
+      contentContainerStyle={[
+        styles.content,
+        { paddingTop: embedded ? 18 : insets.top + 14 },
+      ]}
+      showsVerticalScrollIndicator={false}
+    >
+      {!embedded && (
+        <ScreenHeader
+          eyebrow="NAVI • SAFE SESSIONS"
+          title="Safe Sessions"
+          subtitle="Declare an activity so expected routes or hours won't trigger false alerts"
+        />
+      )}
 
       {activeSession ? (
         <View style={styles.activeCard}>
-          <Text style={styles.activeBadge}>ACTIVE SESSION</Text>
+          <View style={styles.activeTop}>
+            <View style={styles.activeBadgeRow}>
+              <PulseDot active color={colors.beacon} size={7} />
+              <StatusPill label="ACTIVE SESSION" tone="beacon" />
+            </View>
+            <Text style={styles.endTime}>
+              Ends{" "}
+              {new Date(activeSession.endsAt).toLocaleTimeString([], {
+                hour: "2-digit",
+                minute: "2-digit",
+              })}
+            </Text>
+          </View>
+
           <Text style={styles.activeTitle}>
             {activeSession.activityType.replace("_", " ").toUpperCase()}
-            {activeSession.label ? ` — ${activeSession.label}` : ""}
           </Text>
-          <Text style={styles.meta}>
-            Ends at {new Date(activeSession.endsAt).toLocaleTimeString()}
-          </Text>
-          <TouchableOpacity
-            style={styles.endBtn}
+          {activeSession.label ? (
+            <Text style={styles.activeNote}>{activeSession.label}</Text>
+          ) : null}
+
+          <ActionButton
+            title="End Safe Session"
+            variant="danger"
             onPress={() => endSafeSession(activeSession._id)}
-          >
-            <Text style={styles.endBtnText}>End Safe Session</Text>
-          </TouchableOpacity>
+            style={{ marginTop: 16 }}
+          />
         </View>
       ) : (
-        <View style={styles.card}>
-          <Text style={styles.sectionTitle}>Start a Declared Activity</Text>
-          <View style={styles.chipWrap}>
-            {ACTIVITIES.map((act) => (
-              <TouchableOpacity
-                key={act}
-                style={[styles.chip, activity === act && styles.chipActive]}
-                onPress={() => setActivity(act)}
-              >
-                <Text style={[styles.chipText, activity === act && styles.chipTextActive]}>
-                  {act.replace("_", " ")}
-                </Text>
-              </TouchableOpacity>
-            ))}
+        <View style={styles.composerCard}>
+          <Text style={typography.eyebrow}>START DECLARED ACTIVITY</Text>
+          <Text style={styles.composerSub}>
+            Tell NAVI what you&apos;re up to so movement speed and timing stay calibrated.
+          </Text>
+
+          <View style={styles.activityGrid}>
+            {ACTIVITIES.map((act) => {
+              const selected = activity === act.key;
+              return (
+                <TouchableOpacity
+                  key={act.key}
+                  activeOpacity={0.8}
+                  style={[styles.activityTile, selected && styles.activityTileActive]}
+                  onPress={() => setActivity(act.key)}
+                >
+                  <AppIcon
+                    name={act.icon}
+                    color={selected ? colors.primaryText : colors.textSecondary}
+                    size={16}
+                  />
+                  <Text
+                    style={[styles.activityLabel, selected && styles.activityLabelActive]}
+                    numberOfLines={1}
+                  >
+                    {act.label}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
           </View>
 
-          <Text style={styles.label}>Duration (minutes)</Text>
-          <View style={styles.chipWrap}>
-            {DURATIONS.map((mins) => (
-              <TouchableOpacity
-                key={mins}
-                style={[styles.chip, duration === mins && styles.chipActive]}
-                onPress={() => setDuration(mins)}
-              >
-                <Text style={[styles.chipText, duration === mins && styles.chipTextActive]}>
-                  {mins}m
-                </Text>
-              </TouchableOpacity>
-            ))}
-          </View>
-
-          <TextInput
-            style={styles.input}
-            placeholder="Optional note (e.g. Evening run in park)"
-            placeholderTextColor={colors.muted}
-            value={label}
-            onChangeText={setLabel}
+          <Text style={[typography.eyebrow, { marginTop: 14, marginBottom: 8 }]}>DURATION</Text>
+          <SegmentedControl<number>
+            options={DURATIONS}
+            value={duration}
+            onChange={setDuration}
           />
 
-          <TouchableOpacity style={styles.startBtn} onPress={handleStart} disabled={submitting}>
-            {submitting ? (
-              <ActivityIndicator color={colors.bg} />
-            ) : (
-              <Text style={styles.startBtnText}>Start Safe Session</Text>
-            )}
-          </TouchableOpacity>
+          <InputField
+            placeholder="Optional note (e.g. Evening walk in park)"
+            value={label}
+            onChangeText={setLabel}
+            containerStyle={{ marginTop: 12, marginBottom: 14 }}
+          />
+
+          <ActionButton
+            title="Start Safe Session"
+            variant="primary"
+            loading={submitting}
+            onPress={handleStart}
+          />
         </View>
       )}
 
-      {/* Movement History */}
-      <View style={styles.historyHeader}>
-        <Text style={styles.heading}>Movement History</Text>
-        <View style={styles.filterRow}>
-          {[24, 168].map((h) => (
-            <TouchableOpacity
-              key={h}
-              style={[styles.filterBtn, hoursFilter === h && styles.filterBtnActive]}
-              onPress={() => setHoursFilter(h)}
-            >
-              <Text style={[styles.filterText, hoursFilter === h && styles.filterTextActive]}>
-                {h === 24 ? "24h" : "7d"}
-              </Text>
-            </TouchableOpacity>
-          ))}
-        </View>
-      </View>
+      {/* Chronological Movement Timeline */}
+      <SectionHeader
+        label="MOVEMENT LOG"
+        style={{ marginTop: 6 }}
+        right={
+          <View style={styles.windowPills}>
+            {[24, 168].map((h) => {
+              const active = hoursFilter === h;
+              return (
+                <TouchableOpacity
+                  key={h}
+                  activeOpacity={0.8}
+                  style={[styles.windowBtn, active && styles.windowBtnActive]}
+                  onPress={() => setHoursFilter(h)}
+                >
+                  <Text style={[styles.windowText, active && styles.windowTextActive]}>
+                    {h === 24 ? "24H" : "7D"}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+        }
+      />
 
       {historyLocations.length === 0 ? (
-        <View style={styles.card}>
-          <Text style={styles.meta}>No recorded checkpoints in this window yet.</Text>
+        <View style={styles.emptyBox}>
+          <Text style={typography.caption}>No recorded checkpoints in this window yet.</Text>
         </View>
       ) : (
-        historyLocations.slice(0, 30).map((pt, idx) => (
-          <View key={pt._id || `${pt.recordedAt}-${idx}`} style={styles.historyItem}>
-            <View>
-              <Text style={styles.coord}>
-                {pt.latitude.toFixed(5)}, {pt.longitude.toFixed(5)}
-              </Text>
-              <Text style={styles.meta}>
-                {new Date(pt.recordedAt).toLocaleString()}
-              </Text>
-            </View>
-            <View style={{ alignItems: "flex-end" }}>
-              <Text style={styles.speed}>
-                {((pt.speed ?? 0) * 3.6).toFixed(1)} km/h
-              </Text>
-              <Text style={styles.meta}>±{Math.round(pt.accuracy ?? 10)}m</Text>
-            </View>
-          </View>
-        ))
+        <View style={styles.timelineWrap}>
+          {historyLocations.slice(0, 30).map((pt, idx) => {
+            const isLast = idx === Math.min(historyLocations.length, 30) - 1;
+            const date = new Date(pt.recordedAt);
+            return (
+              <View key={pt._id || `${pt.recordedAt}-${idx}`} style={styles.timelineRow}>
+                <View style={styles.timelineRail}>
+                  <View style={[styles.timelineDot, idx === 0 && styles.timelineDotLatest]} />
+                  {!isLast && <View style={styles.timelineLine} />}
+                </View>
+
+                <View style={styles.timelineCard}>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.coord}>
+                      {pt.latitude.toFixed(5)}, {pt.longitude.toFixed(5)}
+                    </Text>
+                    <Text style={styles.timeMeta}>
+                      {date.toLocaleDateString([], { month: "short", day: "numeric" })} •{" "}
+                      {date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
+                    </Text>
+                  </View>
+                  <View style={styles.speedPill}>
+                    <Text style={styles.speedText}>
+                      {((pt.speed ?? 0) * 3.6).toFixed(1)} km/h
+                    </Text>
+                    <Text style={styles.accText}>±{Math.round(pt.accuracy ?? 10)}m</Text>
+                  </View>
+                </View>
+              </View>
+            );
+          })}
+        </View>
       )}
     </ScrollView>
   );
@@ -176,94 +235,138 @@ export const SafeSessionsScreen: React.FC = () => {
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.bg },
-  content: { padding: 20, paddingTop: 52, paddingBottom: 36 },
-  heading: { fontSize: 22, fontWeight: "800", color: colors.text },
-  sub: { color: colors.muted, fontSize: 13, marginTop: 4, marginBottom: 16 },
+  content: { paddingHorizontal: layout.screenPadding, paddingBottom: 34, gap: 14 },
+
   activeCard: {
-    backgroundColor: "#052E16",
-    borderColor: colors.success,
+    backgroundColor: colors.surface,
+    borderColor: colors.beaconBorder,
     borderWidth: 1,
-    borderRadius: 14,
-    padding: 16,
-    marginBottom: 22,
+    borderRadius: layout.radius,
+    padding: 18,
   },
-  activeBadge: { color: colors.success, fontSize: 11, fontWeight: "800", letterSpacing: 1 },
-  activeTitle: { color: colors.text, fontSize: 18, fontWeight: "800", marginTop: 6 },
-  endBtn: {
-    marginTop: 14,
-    backgroundColor: colors.danger,
-    paddingVertical: 11,
-    borderRadius: 10,
+  activeTop: {
+    flexDirection: "row",
+    justifyContent: "space-between",
     alignItems: "center",
   },
-  endBtnText: { color: colors.text, fontWeight: "700", fontSize: 14 },
-  card: {
-    backgroundColor: colors.card,
+  activeBadgeRow: { flexDirection: "row", alignItems: "center", gap: 4, marginLeft: -4 },
+  endTime: { color: colors.beacon, fontSize: 12, fontWeight: "700" },
+  activeTitle: { color: colors.text, fontSize: 21, fontWeight: "800", marginTop: 10 },
+  activeNote: { color: colors.textSecondary, fontSize: 13, marginTop: 4 },
+
+  composerCard: {
+    backgroundColor: colors.surface,
     borderColor: colors.border,
     borderWidth: 1,
-    borderRadius: 14,
-    padding: 16,
-    marginBottom: 22,
+    borderRadius: layout.radius,
+    padding: 18,
   },
-  sectionTitle: { color: colors.text, fontSize: 16, fontWeight: "700", marginBottom: 12 },
-  label: { color: colors.muted, fontSize: 12, fontWeight: "600", marginTop: 10, marginBottom: 8 },
-  chipWrap: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-  chip: {
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: 999,
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-  },
-  chipActive: { backgroundColor: colors.primary, borderColor: colors.primary },
-  chipText: { color: colors.muted, fontSize: 12, fontWeight: "600", textTransform: "capitalize" },
-  chipTextActive: { color: colors.bg, fontWeight: "700" },
-  input: {
-    backgroundColor: colors.bg,
-    borderColor: colors.border,
-    borderWidth: 1,
-    borderRadius: 10,
-    padding: 12,
-    color: colors.text,
-    marginTop: 14,
+  composerSub: {
+    color: colors.textSecondary,
+    fontSize: 13,
+    lineHeight: 18,
+    marginTop: 5,
     marginBottom: 14,
   },
-  startBtn: {
-    backgroundColor: colors.primary,
-    paddingVertical: 13,
-    borderRadius: 10,
-    alignItems: "center",
-  },
-  startBtnText: { color: colors.bg, fontSize: 15, fontWeight: "700" },
-  historyHeader: {
+  activityGrid: {
     flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    marginBottom: 12,
+    flexWrap: "wrap",
+    gap: 8,
   },
-  filterRow: { flexDirection: "row", gap: 6 },
-  filterBtn: {
-    borderWidth: 1,
+  activityTile: {
+    width: "31.5%",
+    flexGrow: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 7,
+    backgroundColor: colors.inset,
     borderColor: colors.border,
-    borderRadius: 8,
+    borderWidth: 1,
+    borderRadius: layout.radiusSmall,
     paddingHorizontal: 10,
-    paddingVertical: 4,
+    paddingVertical: 11,
   },
-  filterBtnActive: { backgroundColor: colors.primary, borderColor: colors.primary },
-  filterText: { color: colors.muted, fontSize: 12, fontWeight: "700" },
-  filterTextActive: { color: colors.bg },
-  historyItem: {
-    backgroundColor: colors.card,
+  activityTileActive: {
+    backgroundColor: colors.primary,
+    borderColor: colors.primary,
+  },
+  activityLabel: {
+    color: colors.textSecondary,
+    fontSize: 12,
+    fontWeight: "700",
+    flexShrink: 1,
+  },
+  activityLabelActive: {
+    color: colors.primaryText,
+    fontWeight: "800",
+  },
+
+  windowPills: { flexDirection: "row", gap: 6 },
+  windowBtn: {
+    paddingHorizontal: 11,
+    paddingVertical: 5,
+    borderRadius: layout.radiusPill,
+    backgroundColor: colors.inset,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  windowBtnActive: {
+    backgroundColor: colors.primary,
+    borderColor: colors.primary,
+  },
+  windowText: { color: colors.textSecondary, fontSize: 11, fontWeight: "800" },
+  windowTextActive: { color: colors.primaryText },
+
+  emptyBox: {
+    backgroundColor: colors.surface,
     borderColor: colors.border,
     borderWidth: 1,
-    borderRadius: 12,
-    padding: 12,
-    marginBottom: 8,
+    borderRadius: layout.radius,
+    padding: 18,
+    alignItems: "center",
+  },
+  timelineWrap: {
+    backgroundColor: colors.surface,
+    borderColor: colors.border,
+    borderWidth: 1,
+    borderRadius: layout.radius,
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+  },
+  timelineRow: { flexDirection: "row", gap: 12 },
+  timelineRail: { width: 14, alignItems: "center" },
+  timelineDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: colors.textTertiary,
+    marginTop: 14,
+  },
+  timelineDotLatest: {
+    backgroundColor: colors.beacon,
+    width: 10,
+    height: 10,
+    borderRadius: 5,
+    marginTop: 13,
+  },
+  timelineLine: {
+    flex: 1,
+    width: 1,
+    backgroundColor: colors.border,
+    marginTop: 4,
+  },
+  timelineCard: {
+    flex: 1,
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
+    paddingVertical: 10,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.border,
   },
-  coord: { color: colors.text, fontSize: 14, fontWeight: "700" },
-  speed: { color: colors.primary, fontSize: 14, fontWeight: "700" },
-  meta: { color: colors.muted, fontSize: 12, marginTop: 2 },
+  coord: { color: colors.text, fontSize: 13, fontWeight: "700" },
+  timeMeta: { color: colors.textSecondary, fontSize: 11, marginTop: 2 },
+  speedPill: { alignItems: "flex-end" },
+  speedText: { color: colors.primary, fontSize: 13, fontWeight: "800" },
+  accText: { color: colors.textTertiary, fontSize: 10, marginTop: 2 },
 });
